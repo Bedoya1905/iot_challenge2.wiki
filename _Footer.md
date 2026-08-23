@@ -3,53 +3,19 @@
 <!--StartFragment--><html><head></head><body><h1>2. Solución Propuesta</h1>
 <h2>2.1 Restricciones de diseño identificadas</h2>
 <ul>
-<li><strong>Técnicas:</strong> el tamaño físico del ESP32 DevKit resultó ser una restricción relevante: al montarlo en la protoboard, el módulo ocupaba tantas filas de pines que solo quedaba una fila libre de un solo lado, dificultando el cableado hacia el resto de sensores y actuadores. Esto obligó a pasar parte del cableado por debajo del propio ESP32 para poder conectar todos los componentes sin usar una segunda protoboard adicional para el ESP32.</li>
+<li><strong>Técnicas:</strong> el tamaño físico del ESP32 DevKit resultó ser una restricción relevante: al montarlo en la protoboard, el módulo ocupaba tantas filas de pines que solo quedaba una fila libre de un solo lado, dificultando el cableado hacia el resto de sensores y actuadores. Esto obligó a pasar parte del cableado por debajo del propio ESP32 para poder conectar todos los componentes.</li>
 </ul>
 <h2>2.2 Arquitectura propuesta</h2>
 <h3>Diagrama de bloques (Hardware y Software)</h3>
-<pre><code class="language-mermaid">flowchart TD
-    subgraph HW["Hardware"]
-        ESP[ESP32 DevKit]
-        HC[HC-SR04 - Nivel de agua]
-        DHT[DHT22 - Temperatura / Humedad]
-        LDR[LDR - Radiación solar]
-        BMP[BMP280 - Presión atmosférica]
-        FLOW[YF-S201 - Caudal]
-        LCD[LCD1602 I2C - Visualización]
-        LEDS[LEDs verde/amarillo/rojo - Semáforo de alerta]
-        BUZ[Buzzer - Alarma sonora]
-    end
 
-    subgraph SW["Firmware ESP32"]
-        ADQ[Módulo de Adquisición de Datos]
-        FUS[Módulo de Lógica de Fusión y Alertas]
-        VIS[Módulo de Visualización]
-        ALM[Módulo de Alarma física]
-    end
-
-    HC --&gt; ADQ
-    DHT --&gt; ADQ
-    LDR --&gt; ADQ
-    BMP --&gt; ADQ
-    FLOW --&gt; ADQ
-    ADQ --&gt; FUS
-    FUS --&gt; VIS
-    FUS --&gt; ALM
-    VIS --&gt; LCD
-    ALM --&gt; LEDS
-    ALM --&gt; BUZ
-
-    classDef hw fill:#1e293b,stroke:#38bdf8,stroke-width:1px,color:#f1f5f9;
-    classDef sw fill:#1c1917,stroke:#facc15,stroke-width:1px,color:#f1f5f9;
-    class ESP,HC,DHT,LDR,BMP,FLOW,LCD,LEDS,BUZ hw;
-    class ADQ,FUS,VIS,ALM sw;
-</code></pre>
 <p><strong>Descripción de bloques:</strong></p>
+<img width="1690" height="720" alt="Diagrama de bloques" src="https://github.com/user-attachments/assets/2d2e9ef4-311d-420c-93a6-1415c4b2f340" />
+
 <ul>
 <li><em>Adquisición de datos:</em> lee periódicamente nivel de agua (HC-SR04), temperatura/humedad (DHT22), radiación solar (LDR), presión atmosférica (BMP280) y pulsos de caudal (YF-S201).</li>
 <li><em>Lógica de fusión y alertas:</em> combina las variables ambientales e hidráulicas para determinar el estado de riesgo (normal / precaución / crítico), implementando la "lógica de fusión de señales" que pide el reto.</li>
 <li><em>Visualización:</em> muestra las variables en tiempo real en el LCD1602.</li>
-<li><em>Alarma física:</em> activa el semáforo de LEDs y el buzzer según el nivel de riesgo calculado, cumpliendo la restricción de notificación in situ sin redes de comunicación.</li>
+<li><em>Alarma física:</em> activa el semáforo de LEDs y el buzzer según el nivel de riesgo calculado, cumpliendo con la restricción de dar la notificación directamente en el sitio, sin usar redes de comunicación..</li>
 </ul>
 <h2>2.3 Desarrollo teórico modular</h2>
 <h3>Criterios de diseño establecidos</h3>
@@ -64,120 +30,22 @@
 <p>El firmware está escrito en C/C++ estilo Arduino (procedural, sin clases propias), así que un único diagrama de clases no alcanza a mostrar bien su comportamiento. Por eso se documentan tres vistas complementarias: estructura, comportamiento en tiempo de ejecución y lógica de decisión, todas construidas a partir de las funciones y constantes reales del <code>.ino</code>.</p>
 <h4>a) Diagrama de clases (estructura, notación UML clásica)</h4>
 <p>Los módulos del firmware se modelan como clases estáticas (agrupan funciones y constantes relacionadas), y se incluyen las clases reales de las librerías con las que interactúan:</p>
-<pre><code class="language-mermaid">classDiagram
-    class ModuloAdquisicion {
-        -TRIG_PIN : int
-        -ECHO_PIN : int
-        -DHT_PIN : int
-        -LDR_PIN : int
-        -FLOW_PIN : int
-        +medirDistanciaCM() float
-        +calcularNivelPct(distanciaCM: float) float
-        +leerCaudalLmin(intervaloMs: ulong) float
-        +calcularRadiacionPct() float
-        +leerPresionHPa() float
-    }
-    class ModuloFusion {
-        -NIVEL_ALERTA_PCT : float
-        -NIVEL_CRITICO_PCT : float
-        -CAUDAL_ANOMALO_LMIN : float
-        +calcularIndiceEvaporacion(tempC: float, humedadPct: float, radiacionPct: float) float
-        +evaluarAlerta(nivelPct: float, indiceEvaporacion: float, caudalLmin: float) NivelAlerta
-    }
-    class ModuloSalidas {
-        -LED_VERDE : int
-        -LED_AMARILLO : int
-        -LED_ROJO : int
-        -BUZZER_PIN : int
-        +actualizarSalidas(alerta: NivelAlerta) void
-        +mostrarLCD(nivelPct, tempC, presionHPa, radiacionPct, caudalLmin, alerta) void
-    }
-    class NivelAlerta {
-        &lt;&lt;enumeration&gt;&gt;
-        NORMAL
-        ADVERTENCIA
-        CRITICO
-    }
-    class DHTesp {
-        +getTempAndHumidity() TempAndHumidity
-    }
-    class Adafruit_BMP280 {
-        +readPressure() float
-    }
-    class LiquidCrystal_I2C {
-        +print(texto) void
-        +setCursor(col, fila) void
-    }
 
-    ModuloAdquisicion ..&gt; DHTesp : usa
-    ModuloAdquisicion ..&gt; Adafruit_BMP280 : usa
-    ModuloAdquisicion --&gt; ModuloFusion : entrega lecturas
-    ModuloFusion --&gt; NivelAlerta : produce
-    ModuloFusion --&gt; ModuloSalidas : entrega estado
-    ModuloSalidas ..&gt; LiquidCrystal_I2C : usa
+<img width="1599" height="984" alt="Diagrama de Clases" src="https://github.com/user-attachments/assets/bcd4ec77-768d-4680-a476-34fdd9e38ed1" />
 
-    classDef mod fill:#1e293b,stroke:#38bdf8,stroke-width:1px,color:#f1f5f9;
-    classDef lib fill:#1c1917,stroke:#facc15,stroke-width:1px,color:#f1f5f9;
-    class ModuloAdquisicion,ModuloFusion,ModuloSalidas,NivelAlerta mod;
-    class DHTesp,Adafruit_BMP280,LiquidCrystal_I2C lib;
-</code></pre>
 <h4>b) Diagrama de secuencia (comportamiento en un ciclo del <code>loop()</code>)</h4>
 <p>Muestra cómo interactúan los sensores y los módulos en cada ciclo de lectura (cada <code>INTERVALO_LECTURA_MS</code>):</p>
-<pre><code class="language-mermaid">sequenceDiagram
-    participant L as loop()
-    participant HC as HC-SR04
-    participant DHT as DHT22
-    participant BMP as BMP280
-    participant LDR as LDR
-    participant FL as Sensor Caudal (ISR)
-    participant F as ModuloFusion
-    participant S as ModuloSalidas
+<img width="1587" height="991" alt="Diagama de Loop" src="https://github.com/user-attachments/assets/5f4b382d-bf7a-4580-b9f3-a22908f70b19" />
 
-    L-&gt;&gt;HC: medirDistanciaCM()
-    HC--&gt;&gt;L: distanciaCM
-    L-&gt;&gt;L: calcularNivelPct(distanciaCM)
-    L-&gt;&gt;DHT: getTempAndHumidity()
-    DHT--&gt;&gt;L: tempC, humedadPct
-    L-&gt;&gt;BMP: readPressure()
-    BMP--&gt;&gt;L: presionHPa
-    L-&gt;&gt;LDR: calcularRadiacionPct()
-    LDR--&gt;&gt;L: radiacionPct
-    L-&gt;&gt;FL: leerCaudalLmin(intervaloMs)
-    FL--&gt;&gt;L: caudalLmin
-    L-&gt;&gt;F: calcularIndiceEvaporacion(tempC, humedadPct, radiacionPct)
-    F--&gt;&gt;L: indiceEvaporacion
-    L-&gt;&gt;F: evaluarAlerta(nivelPct, indiceEvaporacion, caudalLmin)
-    F--&gt;&gt;L: alerta
-    L-&gt;&gt;S: actualizarSalidas(alerta)
-    L-&gt;&gt;S: mostrarLCD(...)
-</code></pre>
 <p>El conteo de pulsos del sensor de caudal (<code>isrPulsoCaudal()</code>) no ocurre dentro de este ciclo, sino que corre en segundo plano como una interrupción (<code>attachInterrupt</code> sobre <code>FLOW_PIN</code>), y <code>leerCaudalLmin()</code> solo lee el acumulado. Esto forma parte del criterio de diseño de adquisición asíncrona.</p>
 <h4>c) Diagrama de actividades (lógica de fusión, <code>evaluarAlerta()</code>)</h4>
 <p>Este es el corazón del reto: cómo se combinan las señales (nivel, evaporación, caudal) para decidir el nivel de alerta:</p>
-<pre><code class="language-mermaid">flowchart TD
-    A[Inicio: nivelPct, indiceEvaporacion, caudalLmin] --&gt; B{"¿nivelPct &lt; 0?"}
-    B -- Sí --&gt; N1[Retornar NORMAL&lt;br/&gt;sin lectura válida de HC-SR04]
-    B -- No --&gt; C["consumoAnomalo = caudalLmin &gt; CAUDAL_ANOMALO_LMIN"]
-    C --&gt; D{"¿nivelPct ≤ NIVEL_CRITICO_PCT?"}
-    D -- Sí --&gt; R1[CRITICO]
-    D -- No --&gt; E{"¿nivelPct ≤ NIVEL_ALERTA_PCT&lt;br/&gt;Y indiceEvaporacion &gt; 70?"}
-    E -- Sí --&gt; R1
-    E -- No --&gt; F{"¿nivelPct ≤ NIVEL_ALERTA_PCT&lt;br/&gt;Y consumoAnomalo?"}
-    F -- Sí --&gt; R1
-    F -- No --&gt; G{"¿nivelPct ≤ NIVEL_ALERTA_PCT&lt;br/&gt;O indiceEvaporacion &gt; 70&lt;br/&gt;O consumoAnomalo?"}
-    G -- Sí --&gt; R2[ADVERTENCIA]
-    G -- No --&gt; R3[NORMAL]
+<img width="887" height="1774" alt="Diagrama de Actividades" src="https://github.com/user-attachments/assets/b8518407-7f1d-443e-a5e0-197009cbfb36" />
 
-    classDef estado fill:#1e293b,stroke:#38bdf8,stroke-width:1px,color:#f1f5f9;
-    classDef critico fill:#3f1d1d,stroke:#f87171,stroke-width:1px,color:#fecaca;
-    classDef advertencia fill:#3f2e0f,stroke:#facc15,stroke-width:1px,color:#fde68a;
-    classDef normal fill:#14261a,stroke:#4ade80,stroke-width:1px,color:#bbf7d0;
-    class A,C estado;
-    class R1 critico;
-    class R2 advertencia;
-    class R3,N1 normal;
-</code></pre>
 <h3>Esquemático de hardware</h3>
+<img width="919" height="702" alt="Simulacion Circuito" src="https://github.com/user-attachments/assets/27f74909-29b2-42be-b958-687990584032" />
+
+
 <p>No se generó un esquemático formal (tipo KiCad/Fritzing); el diseño se validó primero en simulación (Wokwi) y luego se replicó físicamente. La simulación se organizó en dos buses de alimentación claramente separados:</p>
 <ul>
 <li><strong>Bus 5V:</strong> sensor ultrasónico (HC-SR04), LCD1602, LEDs y buzzer.</li>
@@ -203,18 +71,19 @@ YF-S201 (caudal) | Señal (pull-up interno) | GPIO 32 (D32) | VCC/GND → riel V
 
 <h2>6.3 Guía de conexiones (equivalente a esquemático, ver tabla en sección 2.3)</h2>
 <h2>6.4 Montaje físico</h2>
+<img width="935" height="668" alt="Montaje Fisico Circuito" src="https://github.com/user-attachments/assets/fac8bcde-24d1-4e13-be54-6a8def750f00" />
+
 <ul>
 <li>Carcasa: recipiente plástico hermético que contiene las dos protoboards y el ESP32.</li>
 <li>Sensor ultrasónico (HC-SR04): montado hacia el lateral derecho de la carcasa, orientado hacia la superficie del agua.</li>
 <li>LCD1602: visible en la parte superior de la carcasa, junto al DHT22.</li>
 <li>Sensor de caudal (YF-S201): conectado en línea entre dos tramos de manguera, por donde circula el agua de prueba.</li>
-<li><em>(Insertar aquí las fotos del montaje simulado en Wokwi y del prototipo físico armado)</em></li>
 </ul>
 <h2>6.5 Código fuente</h2>
 <p>Existen dos versiones del firmware, ambas con la misma lógica de fusión y los mismos pines:</p>
 <ul>
 <li><strong><code>sketch.ino</code> (simulación en Wokwi):</strong> usa un potenciómetro como proxy del BMP280 y un pulsador como proxy del sensor de caudal, porque Wokwi no tiene esas piezas nativamente disponibles.</li>
-<li><strong>Versión para el prototipo físico real (a continuación):</strong> usa los sensores reales, BMP280 por I2C y el sensor de caudal por pulsos (YF-S201/ZJ-S201) por interrupción.</li>
+<li><strong>Versión para el prototipo físico real:</strong> usa los sensores reales, BMP280 por I2C y el sensor de caudal por pulsos (YF-S201/ZJ-S201) por interrupción.</li>
 </ul>
 <p>El código ya está comentado en su totalidad (incluye explicación de pines, librerías requeridas, parámetros físicos ajustables del tanque, y notas de diseño como el uso de GPIO15 en vez de GPIO4 para el DHT22 por timeouts observados en Wokwi, y la advertencia de que el índice de evaporación es una estimación heurística y no una medición meteorológica certificada):</p>
 <pre><code class="language-cpp">/*
@@ -519,7 +388,6 @@ void loop() {
     nivelPct, tempC, humedadPct, presionHPa, radiacionPct, indiceEvap, caudalLmin, volumenAcumuladoL, alerta
   );
 }
-</code></pre>
-<p><em>Nota: si además tienen el <code>sketch.ino</code> de la simulación (con el potenciómetro y el pulsador como proxies), pueden anexarlo también como archivo separado en el repositorio, indicando claramente que es la versión de simulación y remitiendo a esta como la versión del prototipo físico real.</em></p></body></html><!--EndFragment-->
+</body></html><!--EndFragment-->
 </body>
 </html>
