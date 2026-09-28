@@ -1,3 +1,7 @@
+# Proyecto IoT 2026-2 - Dispositivo de monitoreo hídrico
+
+**Integrantes:** Rafael Alejandro Rincón, Santiago Bedoya y Tomás Trujillo
+
 [[1. Resumen general]]
 
 [[2. Solucion propuesta]]
