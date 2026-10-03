@@ -12,6 +12,10 @@
 
 [[5. Conclusiones]]
 
-[[6. Anexos]]
+[[6. Mejoras respecto al Challenge #1]]
 
-[[7. Uso de IA]]
+[[7. Anexos]]
+
+[[8. Uso de IA]]
+
+[[9. Equipo, roles y actas]]
