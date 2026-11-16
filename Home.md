@@ -19,3 +19,5 @@
 [[8. Uso de IA]]
 
 [[9. Equipo, roles y actas]]
+
+[[10. Mejoras respecto al Challenge #2]]
